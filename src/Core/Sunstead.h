@@ -33,9 +33,16 @@ public:
     static inline const char* ClientName = "Sunstead";
     static inline const char* ClientVersion = "v1.5";
 
+#ifdef SUNSTEAD_BARITONE_ONLY
+    // Pathfinder-only build: written and checked against 1.26.70.3 only.
+    static inline const std::array<std::string_view, 1> supportedVersions = {
+        "1.26.70.3"
+    };
+#else
     static inline const std::array<std::string_view, 1> supportedVersions = {
         "1.26.6x"
     };
+#endif
 
     [[nodiscard]] static bool IsVersionSupported(const std::string& version) noexcept {
         if (version.empty()) return false;

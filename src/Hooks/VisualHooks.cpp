@@ -57,7 +57,14 @@ namespace {
     static updatePlayer_t oUpdatePlayer = nullptr;
 
     static void __fastcall hkUpdatePlayer(void* cam, void* a, void* b) {
-        gh::tryHookPacketSend();
+#ifndef SUNSTEAD_BARITONE_ONLY
+        gh::tryHookPacketSend();   // only needed for Silent Rotation
+#endif
+#ifdef SUNSTEAD_BARITONE_ONLY
+        // Queued chat commands are normally drained by the renderLevel hook, which is
+        // not installed in this build; drain them here (same thread, once per frame).
+        gh::runDeferredChatCommands();
+#endif
         static bool s_haveFrozen = false;
         static float s_frozen[4] = { 0,0,0,0 };
         Module* fl = ModuleManager::GetInstance().GetModuleByName("Freelook");
@@ -164,3 +171,48 @@ void InstallWorldOverrideHooks() {
         }
     }
 }
+
+#ifdef SUNSTEAD_BARITONE_ONLY
+// ClientInstance capture. The usual lookup (platform global -> game -> client map) uses 1.26.6x
+// offsets and returns null on 1.26.70.3. grabCursor / releaseCursor take the ClientInstance as
+// `this` (both resolve to the RVAs in the Vesper package), so remember it whenever the game
+// calls them: opening or closing chat or a menu, joining a world, losing window focus.
+void* g_SunsteadCapturedCI = nullptr;
+
+namespace {
+using CursorFn = void(__fastcall*)(void*);
+CursorFn oGrabCursor = nullptr;
+CursorFn oReleaseCursor = nullptr;
+
+void captureClientInstance(void* ci) {
+    if (ci && g_SunsteadCapturedCI != ci) {
+        g_SunsteadCapturedCI = ci;
+        char b[100];
+        std::snprintf(b, sizeof(b), "ClientInstance captured: %p", ci);
+        LOG_INFO(b, "GameHooks");
+    }
+}
+
+void __fastcall hkGrabCursor(void* ci) {
+    captureClientInstance(ci);
+    oGrabCursor(ci);
+}
+
+void __fastcall hkReleaseCursor(void* ci) {
+    captureClientInstance(ci);
+    oReleaseCursor(ci);
+}
+} // namespace
+
+void InstallCursorCaptureHooks() {
+    SigManager& sm = SigManager::GetInstance();
+    if (sm.ClientInstance_grabCursor &&
+        HookEngine::Create(reinterpret_cast<LPVOID>(sm.ClientInstance_grabCursor), &hkGrabCursor,
+                           reinterpret_cast<LPVOID*>(&oGrabCursor)))
+        LOG_INFO("ClientInstance::grabCursor hooked (capture)", "GameHooks");
+    if (sm.ClientInstance_releaseCursor &&
+        HookEngine::Create(reinterpret_cast<LPVOID>(sm.ClientInstance_releaseCursor), &hkReleaseCursor,
+                           reinterpret_cast<LPVOID*>(&oReleaseCursor)))
+        LOG_INFO("ClientInstance::releaseCursor hooked (capture)", "GameHooks");
+}
+#endif

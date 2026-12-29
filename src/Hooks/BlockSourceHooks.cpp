@@ -1,4 +1,5 @@
 #include "GameHooks.h"
+#include <cstdio>
 #include "HookShared.h"
 #include "../SDK/SDK.h"
 #include "../Core/Logger.h"
@@ -93,6 +94,17 @@ namespace {
         }
     }
 
+    // True when tid names a live thread of this process. Tells "owned by another thread"
+    // apart from "this offset no longer holds a thread id".
+    static bool isLiveThreadOfThisProcess(uint32_t tid) {
+        if (tid == 0) return false;
+        HANDLE h = OpenThread(THREAD_QUERY_LIMITED_INFORMATION, FALSE, tid);
+        if (!h) return false;
+        const bool same = GetProcessIdOfThread(h) == GetCurrentProcessId();
+        CloseHandle(h);
+        return same;
+    }
+
     static ThreadLeader* leaderClaim() {
         const uint32_t tid = myTid();
         ThreadLeader* steal = nullptr;
@@ -147,7 +159,68 @@ namespace {
     }
 }
 
-SDK::BlockSource* GameHooks_GetClientBlockSource() {
+#ifdef SUNSTEAD_BARITONE_ONLY
+// Fallback for 1.26.70.3: ask the game for the client BlockSource directly
+// (ClientInstance vtable slot 0xC, from the Vesper package) when the getBlock capture has
+// nothing. The same-thread rule is kept wherever the owner id at +0x18 still looks like a
+// live thread id of this process.
+// SEH only, no C++ objects (a function with __try cannot also need object unwinding).
+static SDK::BlockSource* callGetRegion() {
+    __try {
+        SDK::ClientInstance* ci = SDK::ClientInstance::get();
+        if (!ci || !sdk_safe_ptr(ci, 0x200)) return nullptr;
+        void** vt = *reinterpret_cast<void***>(ci);
+        const int slot = Layout::VTable::ClientInstance_getRegion;
+        if (!vt || !sdk_safe_ptr(vt + slot, sizeof(void*)) || !vt[slot]) return nullptr;
+        using Fn = SDK::BlockSource*(__fastcall*)(void*);
+        return reinterpret_cast<Fn>(vt[slot])(ci);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return nullptr;
+    }
+}
+
+static SDK::BlockSource* regionBlockSource() {
+    SDK::BlockSource* bs = callGetRegion();
+    static int s_fails = 0;
+    if (!bs) {
+        if (s_fails < 3) { ++s_fails; LOG_INFO("getRegion returned null (ClientInstance or vtable slot unusable)", "GameHooks"); }
+        return nullptr;
+    }
+    const bool safe = sdk_safe_ptr(bs, 0x40);
+    const bool onStack = safe && isOnThreadStack(bs);
+    const bool heightOk = safe && isValidHeightRange(bs);
+    if (!safe || onStack || !heightOk) {
+        if (s_fails < 3) {
+            ++s_fails;
+            char fb[160];
+            std::snprintf(fb, sizeof(fb), "getRegion gave %p but it failed validation: readable=%d onStack=%d heightRangeOk=%d",
+                          static_cast<void*>(bs), safe ? 1 : 0, onStack ? 1 : 0, heightOk ? 1 : 0);
+            LOG_INFO(fb, "GameHooks");
+        }
+        return nullptr;
+    }
+    const uint32_t owner = bsOwnerTid(bs);
+    const bool sameThread = owner == myTid();
+    static int s_logs = 0;
+    if (s_logs < 3) {
+        ++s_logs;
+        // vtable slot 2 should be BlockSource::getBlock, RVA 0x3FC4510 in the Vesper package.
+        void** vt = *reinterpret_cast<void***>(bs);
+        void* vt2 = (vt && sdk_safe_ptr(vt, 3 * sizeof(void*))) ? vt[2] : nullptr;
+        const uintptr_t expectedGetBlock = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)) + 0x3FC4510;
+        char b[260];
+        std::snprintf(b, sizeof(b),
+                      "BlockSource via getRegion: bs=%p owner=%u me=%u liveOwner=%d vt2=%p expectedGetBlock=%p",
+                      static_cast<void*>(bs), owner, myTid(), isLiveThreadOfThisProcess(owner) ? 1 : 0,
+                      vt2, reinterpret_cast<void*>(expectedGetBlock));
+        LOG_INFO(b, "GameHooks");
+    }
+    if (!sameThread && isLiveThreadOfThisProcess(owner)) return nullptr;   // owned by another thread
+    return bs;
+}
+#endif
+
+static SDK::BlockSource* leaderBlockSource() {
     ThreadLeader* l = leaderClaim();
     if (!l) return nullptr;
     auto* cached = reinterpret_cast<SDK::BlockSource*>(l->bs.load(std::memory_order_acquire));
@@ -160,6 +233,18 @@ SDK::BlockSource* GameHooks_GetClientBlockSource() {
         if (isValidHeightRange(cached)) return cached;
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
     return nullptr;
+}
+
+SDK::BlockSource* GameHooks_GetClientBlockSource() {
+#ifdef SUNSTEAD_BARITONE_ONLY
+    // 1.26.70.3: ask the game first. The getBlock capture can latch onto the wrong object when
+    // its signature resolves to another function (the last run got a "BlockSource" whose
+    // blocks were all unreadable).
+    if (SDK::BlockSource* bs = regionBlockSource()) return bs;
+    return leaderBlockSource();
+#else
+    return leaderBlockSource();
+#endif
 }
 
 void InstallBlockSourceHooks() {

@@ -145,6 +145,7 @@ void gh::runDeferredChatCommands() {
         taken.swap(s_deferredCmds);
     }
     for (const auto& cmd : taken) {
+        LOG_INFO("running chat command: " + cmd, "GameHooks");
         if (sehExecuteCommand(cmd) != 0) {
             LOG_WARN("deferred chat command threw (suppressed)", "GameHooks");
             break;   // a fault leaves the command system suspect; drop the rest

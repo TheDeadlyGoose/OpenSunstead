@@ -16,6 +16,10 @@ public:
     // right now rather than as it was when the path was planned.
     [[nodiscard]] BlockState getBlock(const BlockPos& pos) const override;
     [[nodiscard]] BlockState getBlockNow(const BlockPos& pos) const;
+
+    // Build limits of this dimension: valid block heights are minY <= y < maxY
+    // (overworld -64..320, Nether 0..128). False if they cannot be read.
+    [[nodiscard]] bool heightRange(int* minY, int* maxY) const;
 };
 
 } // namespace baritone

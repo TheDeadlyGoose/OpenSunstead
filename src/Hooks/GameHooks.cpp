@@ -27,6 +27,18 @@ void GameHooks::Initialize() {
 
     CommandManager::GetInstance().Initialize();
 
+#ifdef SUNSTEAD_BARITONE_ONLY
+    // Pathfinder-only build: install just the hooks the walker needs.
+    InstallFreelookHooks();        // Options::getPerspective + _updatePlayer (drives OnUpdate)
+    InstallWorldOverrideHooks();   // Dimension::getTimeOfDay / getSkyColor (live dimension)
+    InstallChatHooks();            // .goto command input
+    InstallCursorCaptureHooks();   // remembers the ClientInstance (the usual lookup fails on 26.70.3)
+    InstallScreenHooks();          // publishes the current screen name; must be the LAST hook
+    gh::SetHooksInstalled();
+    LOG_INFO("Game hooks initialized (pathfinder-only)", "GameHooks");
+    return;
+#endif
+
     InstallGammaHook();
     InstallGameModeHooks();
     InstallFreelookHooks();

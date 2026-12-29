@@ -2164,7 +2164,7 @@ ClickGUI::ClickGUI()
     mOpacity    = add<NumberSetting>("Opacity", "Panel surface opacity", 1.0f, 0.35f, 1.0f, 0.01f);
     mRounding   = add<NumberSetting>("Rounding", "Panel corner radius", 10.0f, 0.0f, 26.0f, 1.0f);
     mRowHeight  = add<NumberSetting>("Row Height", "Height of setting rows", 32.0f, 26.0f, 44.0f, 1.0f);
-    mUiScale    = add<NumberSetting>("UI Scale", "Overall size of the panel", 1.0f, 0.6f, 1.6f, 0.05f);
+    mUiScale    = add<NumberSetting>("UI Scale", "Overall size of the panel", 1.35f, 0.6f, 1.6f, 0.05f);
     mGlow       = add<NumberSetting>("Glow", "Accent glow intensity", 0.85f, 0.0f, 1.5f, 0.05f);
     mShadow     = add<BoolSetting>("Shadow", "Drop shadow under the panel and cards", true);
     mShadowStrength = add<NumberSetting>("Shadow Strength", "How strong the drop shadows are", 0.7f, 0.0f, 2.0f, 0.05f);

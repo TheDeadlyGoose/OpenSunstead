@@ -1,4 +1,5 @@
 #include "SigManager.h"
+#include <cstdio>
 #include "MemoryScanner.h"
 #include "SigObfuscate.h"
 #include "OffsetManager.h"
@@ -9,6 +10,16 @@
 #include <cstdio>
 #include <string>
 #include <vector>
+
+// 1.26.70.3: patterns/offsets from the Vesper dev's package (see hook status file).
+#ifdef SUNSTEAD_BARITONE_ONLY
+#define SUNSIG_P(oldp, newp) SUNSIG(newp)
+#define SUN_V(oldv, newv) (newv)
+#else
+#define SUNSIG_P(oldp, newp) SUNSIG(oldp)
+#define SUN_V(oldv, newv) (oldv)
+#endif
+
 
 namespace {
 
@@ -69,10 +80,10 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("4C 89 3D ? ? ? ? 4D 85 FF"),
         &self->Platform_GameCore, 3, 7));
     push(Rel32(SUNSIG("RenderMaterialGroup::common"),
-        SUNSIG("48 8D 15 ? ? ? ? 4C 8D 45 D0 E8 ? ? ? ? 90 48 8D 4D D0 E8 ? ? ? ? 48 8D 0D ? ? ? ? E8 ? ? ? ? 48 8D 0D ? ? ? ? E8 ? ? ? ? E9 ? ? ? ? 48 8D 0D ? ? ? ? E8 ? ? ? ?"),
+        SUNSIG_P("48 8D 15 ? ? ? ? 4C 8D 45 D0 E8 ? ? ? ? 90 48 8D 4D D0 E8 ? ? ? ? 48 8D 0D ? ? ? ? E8 ? ? ? ? 48 8D 0D ? ? ? ? E8 ? ? ? ? E9 ? ? ? ? 48 8D 0D ? ? ? ? E8 ? ? ? ?", "48 8D 15 ? ? ? ? 4C 8D 45 ? E8 ? ? ? ? 90 48 8D 4D ? E8 ? ? ? ? 48 8D 0D ? ? ? ? E8 ? ? ? ? 48 8D 0D ? ? ? ? E8 ? ? ? ? E9 ? ? ? ? 48 8D 0D"),
         &self->RenderMaterialGroup, 3, 7));
     push(Rel32(SUNSIG("LevelRenderer::renderLevel"),
-        SUNSIG("E8 ? ? ? ? 31 FF 48 8B 86 A8 01 00 00 48 85 C0 75 ?"),
+        SUNSIG_P("E8 ? ? ? ? 31 FF 48 8B 86 A8 01 00 00 48 85 C0 75 ?", "E8 ? ? ? ? 31 FF 48 8B 86 ? ? ? ? 48 85 C0 75"),
         &self->LevelRenderer_renderLevel, 1, 5));
     push(Direct(SUNSIG("Tessellator::begin"),
         SUNSIG("56 57 55 53 48 83 EC 38 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 30 80 B9 A0 02 00 00 00 0F 85 ? ? ? ? 48 89 CE 80 B9 55 02 00 00 00 0F 85 ? ? ? ? 44 89 CF 44 89 C3 0F B6 AC 24 80 00 00 00"),
@@ -107,10 +118,10 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("48 8D 0D ? ? ? ? B2 01 41 B0 01 E8 ? ? ? ? 90 E9 ? ? ? ? 66"),
         &self->mouseDeviceAddr, 3, 7));
     push(Direct(SUNSIG("MouseDevice::feed"),
-        SUNSIG("41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 48 44 89 CF 44 89 C3 89 D5 48 89 CE 44 0F B7 A4 24 ? ? ? ?"),
+        SUNSIG_P("41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC 48 44 89 CF 44 89 C3 89 D5 48 89 CE 44 0F B7 A4 24 ? ? ? ?", "41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC ? 44 89 CF 44 89 C3 89 D5 48 89 CE 44 8B B4 24"),
         &self->MouseDevice_feed));
     push(Direct(SUNSIG("GameCore::handleMouseInput"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC E8 02 00 00 48 8D AC 24 ? ? ? ? 44 0F 29 AD ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 9D ? ? ? ? 44 0F 29 95 ? ? ? ? 44 0F 29 8D ? ? ? ? 44 0F 29 85 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 48 89 CE 8B 05 ? ? ? ?"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC E8 02 00 00 48 8D AC 24 ? ? ? ? 44 0F 29 AD ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 9D ? ? ? ? 44 0F 29 95 ? ? ? ? 44 0F 29 8D ? ? ? ? 44 0F 29 85 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 48 89 CE 8B 05 ? ? ? ?", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 AD ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 9D ? ? ? ? 44 0F 29 95 ? ? ? ? 44 0F 29 8D ? ? ? ? 44 0F 29 85 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 48 89 CE 8B 05"),
         &self->GameCore_handleMouseInput));
     push(Direct(SUNSIG("ConnectionRequest::toJson"),
         SUNSIG("55 41 56 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4C 89 CB 4C 89 C7 48 89 95 ? ? ? ? 48 89 CE 48 8D 4D 60 4C 89 C2"),
@@ -128,16 +139,16 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("48 8B 48 10 48 8B 01 48 8B 80 70 08 00 00 FF 15 ? ? ? ? 90 89 C2 48 8D 4D"),
         &self->ConnectionRequest_DefaultInput_Legacy));
     push(Direct(SUNSIG("GuiData::displayClientMessage"),
-        SUNSIG("55 56 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? ? ? ? ? 44 88 CB"),
+        SUNSIG_P("55 56 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? ? ? ? ? 44 88 CB", "55 56 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 44 88 C3"),
         &self->GuiData_displayClientMessage));
     push(Rel32(SUNSIG("ClientInstanceScreenModel::sendChatMessage"),
         SUNSIG("90 EB ? E8 ? ? ? ? 3C 01 75 ? 48 8B 8E 58 0D 00 00 48 C7 45 ? 00 00 00 00 48 8B 01 48 8B 40 20"),
         &self->ClientInstanceScreenModel_sendChatMessage, 4, 8));
     push(Direct(SUNSIG("CameraAvoidanceSystem::tickCached"),
-        SUNSIG("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 68 01 00 00 48 89 CE 80 B9 A0 01 00 00 00"),
+        SUNSIG_P("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 68 01 00 00 48 89 CE 80 B9 A0 01 00 00 00", "41 57 41 56 56 57 53 48 83 EC ? 48 89 CE 80 B9 ? ? ? ? 00 75 ? 48 89 F1 E8 ? ? ? ? 4C 8D 7E 08 48 8D BE ? ? ? ? 48 8D 9E ? ? ? ? 48 8D 05 ? ? ? ? 48 89 44 24 28 48 C7 44 24 20 00 00 00 00 48 89 D9 E8 ? ? ? ? 48 8B 48 38"),
         &self->CameraAvoidanceSystem_tickCached));
     push(Direct(SUNSIG("CameraAvoidanceSystem::tickNonCached"),
-        SUNSIG("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 28 01 00 00 48 89 CE 80 B9 78 01 00 00 00"),
+        SUNSIG_P("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC 28 01 00 00 48 89 CE 80 B9 78 01 00 00 00", "41 57 41 56 56 57 53 48 83 EC ? 48 89 CE 80 B9 ? ? ? ? 00 75 ? 48 89 F1 E8 ? ? ? ? 4C 8D 7E 08 48 8D BE ? ? ? ? 48 8D 9E ? ? ? ? 48 8D 05 ? ? ? ? 48 89 44 24 28 48 C7 44 24 20 00 00 00 00 48 89 D9 E8 ? ? ? ? 48 8B 48 30"),
         &self->CameraAvoidanceSystem_tickNonCached));
     push(Rel32(SUNSIG("CameraAvoidanceSystem::vtableCached"),
         SUNSIG("48 8D 05 ? ? ? ? 48 89 07 48 89 3B 48 8D 05 ? ? ? ? 48 89 45 ? 48 C7 45 ? 15 00 00 00 48 8D 55 ? 48 89 F1 41 B0 02 E8 ? ? ? ? 90 EB"),
@@ -183,8 +194,8 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("56 57 48 83 EC 28 48 89 CE 48 8D 05 ? ? ? ? 48 89 01 48 8B 49 78 48 85 C9 74 11 48 8B 01 48 8B 00 BA 01 00 00 00 FF 15"),
         &self->ItemStackBase_dtor));
     push(Rel32(SUNSIG("ItemStack vtable"),
-        SUNSIG("48 8D 0D ? ? ? ? E8 ? ? ? ? 48 8D 05 ? ? ? ? 48 89 05 ? ? ? ? C7 05 ? ? ? ? 00 00 00 00 C6 05 ? ? ? ? 00 48 8D 0D ? ? ? ? E8 ? ? ? ?"),
-        &self->ItemStack_vtable, 15, 19));
+        SUNSIG_P("48 8D 0D ? ? ? ? E8 ? ? ? ? 48 8D 05 ? ? ? ? 48 89 05 ? ? ? ? C7 05 ? ? ? ? 00 00 00 00 C6 05 ? ? ? ? 00 48 8D 0D ? ? ? ? E8 ? ? ? ?", "48 8D 05 ? ? ? ? 48 89 07 48 8D 55 ? 48 89 F9"),
+        &self->ItemStack_vtable, SUN_V(15, 3), SUN_V(19, 7)));
     push(Direct(SUNSIG("BaseActorRenderContext::BaseActorRenderContext"),
         SUNSIG("55 41 57 41 56 56 57 53 48 83 EC 48 48 8D 6C 24 40 48 C7 45 00 FE FF FF FF 4C 89 C6 48 89 D7 49 89 CF 48 8D 05 ? ? ? ? 48 89 01 0F 57 C0 0F 11 41 08 4C 89 41 18 4C 89 49 20 48 89 51 28"),
         &self->BaseActorRenderContext_ctor));
@@ -201,16 +212,16 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 30 4C 8D 05 ? ? ? ? 48 8D 54 24 28 E8"),
         &self->AttributeKey_Movement, 18, 22));
     push(Rel32(SUNSIG("TextPacket::buildChat"),
-        SUNSIG("48 8D 4D E0 48 8D 95 70 01 00 00 4C 8D 4D B8 49 89 F8 E8 ? ? ? ?"),
-        &self->TextPacket_buildChat, 19, 23));
+        SUNSIG_P("48 8D 4D E0 48 8D 95 70 01 00 00 4C 8D 4D B8 49 89 F8 E8 ? ? ? ?", "4C 8D 4D C8 4C 8B 85 ? ? ? ? E8 ? ? ? ? 90 48 8B 46 48"),
+        &self->TextPacket_buildChat, SUN_V(19, 12), SUN_V(23, 16)));
     push(Direct(SUNSIG("ItemRenderer::flushGuiItem"),
         SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? ? ? ? ? 48 8B 42 28 48 8B B0 ? ? 00 00 80 BE ? ? 00 00 01"),
         &self->ItemRenderer_flushGuiItem));
     push(Direct(SUNSIG("ClientInstance::grabCursor"),
-        SUNSIG("56 48 83 EC 20 48 89 CE 48 8B 01 48 8B 80 00 05 00 00 FF 15 ? ? ? ? 84 C0 74 ? 48 8B 8E C8 01 00 00 48 8B 01 48 8B 80 38 04 00 00"),
+        SUNSIG_P("56 48 83 EC 20 48 89 CE 48 8B 01 48 8B 80 00 05 00 00 FF 15 ? ? ? ? 84 C0 74 ? 48 8B 8E C8 01 00 00 48 8B 01 48 8B 80 38 04 00 00", "56 48 83 EC ? 48 89 CE 48 8B 01 48 8B 80 ? ? ? ? FF 15 ? ? ? ? 84 C0 74 ? 48 8B 8E ? ? ? ? 48 8B 01 48 8B 80 ? ? ? ? 48 8B 15 ? ? ? ? 48 83 C4 ? 5E 48 FF E2 48 83 C4 ? 5E C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC 56 48 83 EC"),
         &self->ClientInstance_grabCursor));
     push(Direct(SUNSIG("ClientInstance::releaseCursor"),
-        SUNSIG("56 48 83 EC 20 48 89 CE 48 8B 01 48 8B 80 00 05 00 00 FF 15 ? ? ? ? 84 C0 74 ? 48 8B 8E C8 01 00 00 48 8B 01 48 8B 80 40 04 00 00"),
+        SUNSIG_P("56 48 83 EC 20 48 89 CE 48 8B 01 48 8B 80 00 05 00 00 FF 15 ? ? ? ? 84 C0 74 ? 48 8B 8E C8 01 00 00 48 8B 01 48 8B 80 40 04 00 00", "56 48 83 EC ? 48 89 CE 48 8B 01 48 8B 80 ? ? ? ? FF 15 ? ? ? ? 84 C0 74 ? 48 8B 8E ? ? ? ? 48 8B 01 48 8B 80 ? ? ? ? 48 8B 15 ? ? ? ? 48 83 C4 ? 5E 48 FF E2 48 83 C4 ? 5E C3 CC CC CC CC CC CC CC CC CC CC CC CC CC CC 56 53"),
         &self->ClientInstance_releaseCursor));
     push(Direct(SUNSIG("ReachClamp::CapLoad12660"),
         SUNSIG("84 C0 75 ? F3 0F 10 3D ? ? ? ? EB ? F3 0F 10 3D ? ? ? ? 48 8B 03 48 8B 80 78 0A 00 00 48 89 D9 FF 15 ? ? ? ? 90 8B 40 18 83 C0 FC"),
@@ -252,16 +263,16 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("41 57 41 56 41 55 41 54 56 57 53 48 83 EC ? 48 89 D6 48 8B 7A ? 48 83 7A ? 10"),
         &self->TextureAtlas_lookup));
     push(Direct(SUNSIG("BlockSource::setBlock"),
-        SUNSIG("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ? ? ? ? 48 8B 05 ? ? ? ? 48 31 E0 48 89 84 24 ? ? ? ? 49 8B 40 68 80 B8 64 01 00 00 00 78"),
+        SUNSIG_P("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ? ? ? ? 48 8B 05 ? ? ? ? 48 31 E0 48 89 84 24 ? ? ? ? 49 8B 40 68 80 B8 64 01 00 00 00 78", "48 83 EC ? 0F 28 84 24 ? ? ? ? 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 50 0F 57 C9"),
         &self->BlockSource_setBlock));
     push(Direct(SUNSIG("LevelChunk::setBlock"),
         SUNSIG("41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 4C 89 CE 4C 89 C7 48 89 D3 49 89 CE 48 8B 05 ? ? ? ? 48 31 E0 48 89 84 24 ? ? ? ? 0F BF 42 02"),
         &self->LevelChunk_setBlock));
     push(Direct(SUNSIG("MesherBuild"),
-        SUNSIG("55 41 57 41 56 41 54 56 57 53 48 83 EC 40 48 8D 6C 24 ? 48 C7 45 ? ? ? ? ? 44 89 CB 48 89 D6"),
+        SUNSIG_P("55 41 57 41 56 41 54 56 57 53 48 83 EC 40 48 8D 6C 24 ? 48 C7 45 ? ? ? ? ? 44 89 CB 48 89 D6", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 B5 ? ? ? ? 44 0F 29 AD ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 9D ? ? ? ? 44 0F 29 95 ? ? ? ? 66 44 0F 7F 8D 30 0B 00 00"),
         &self->MesherBuild));
     push(Direct(SUNSIG("BlockTessellator::tessellateInWorld"),
-        SUNSIG("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ? ? ? ? 0F 29 B4 24 ? ? ? ? 4C 89 CF 4D 89 C6 48 89 D3 48 89 CE 0F B6 41 78"),
+        SUNSIG_P("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ? ? ? ? 0F 29 B4 24 ? ? ? ? 4C 89 CF 4D 89 C6 48 89 D3 48 89 CE 0F B6 41 78", "41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ? ? ? ? 0F 29 B4 24 ? ? ? ? 4C 89 CF 4D 89 C6"),
         &self->BlockTessellator_tessellateInWorld));
     push(Direct(SUNSIG("BlockRenderLayerResolver"),
         SUNSIG("56 48 83 EC 20 48 89 CE E8 ?? ?? ?? ?? 48 8B 4E ?? 48 85 C0"),
@@ -270,20 +281,27 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("41 57 41 56 41 55 41 54 56 57 55 53 48 83 EC ? 44 88 4C 24 ? 4C 89 C3 48 89 D6 48 89 CF"),
         &self->Entt_emplaceFlag));
     push(Direct(SUNSIG("ActorRenderDispatcher::render"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC E8 00 00 00 48 8D AC 24 80 00 00 00 0F 29 7D 50 0F 29 75 40 48 C7 45 38 FE FF FF FF 4C 89 C6 48 89 D7 48 89 CB 4C 89 C1 E8 ?? ?? ?? ??"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC E8 00 00 00 48 8D AC 24 80 00 00 00 0F 29 7D 50 0F 29 75 40 48 C7 45 38 FE FF FF FF 4C 89 C6 48 89 D7 48 89 CB 4C 89 C1 E8 ?? ?? ?? ??", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? ? ? ? ? 4C 89 C6 48 89 D7 48 89 CB"),
         &self->ActorRenderDispatcher_render));
     push(Direct(SUNSIG("ActorRenderDispatcher::renderB (slot48)"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 01 00 00 48 8D AC 24 ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 5D ? 44 0F 29 55 ? 44 0F 29 4D ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? ? ? ? ? 4D 89 CE"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 01 00 00 48 8D AC 24 ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 5D ? 44 0F 29 55 ? 44 0F 29 4D ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? ? ? ? ? 4D 89 CE", "55 41 57 41 56 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 65 70"),
         &self->ActorRenderDispatcher_renderB));
     push(Direct(SUNSIG("ActorRenderDispatcher::renderC (slot32)"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 01 00 00 48 8D AC 24 ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 5D ? 44 0F 29 55 ? 44 0F 29 4D ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? ? ? ? ? 41 80 B8 89 02 00 00 00 0F 85 ? ? ? ? 4C 89 C7"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 01 00 00 48 8D AC 24 ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 5D ? 44 0F 29 55 ? 44 0F 29 4D ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? ? ? ? ? 41 80 B8 89 02 00 00 00 0F 85 ? ? ? ? 4C 89 C7", "55 41 57 41 56 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 65 70"),
         &self->ActorRenderDispatcher_renderC));
     push(Direct(SUNSIG("Options::getPerspective"),
         SUNSIG("48 83 EC 38 48 8B 05 ? ? ? ? 48 31 E0 48 89 44 24 ? 48 8B 01 48 8B 40 08 48 8D 54 24 ? 41 B8 03 00 00 00"),
         &self->Options_getPerspective));
+#ifdef SUNSTEAD_BARITONE_ONLY
+    // Vesper-verified pattern for 1.26.70.3 (the short pattern's first hit is an inlined copy).
+    push(Direct(SUNSIG("Dimension::getTimeOfDay"),
+        SUNSIG("48 63 C2 48 69 C8 F1 19 76 05 48 89 CA 48 C1 EA 3F 48 C1 F9 29 01 D1 69 C9 C0 5D 00 00 29 C8 F3 0F 2A C0 F3 0F 58 C2"),
+        &self->Dimension_getTimeOfDay));
+#else
     push(Direct(SUNSIG("Dimension::getTimeOfDay"),
         SUNSIG("48 63 C2 48 69 C8 ? ? ? ? 48 89 CA 48 C1 EA ? 48 C1 F9"),
         &self->Dimension_getTimeOfDay));
+#endif
     push(Direct(SUNSIG("Dimension::getSkyColor"),
         SUNSIG("48 89 D0 41 0F 10 00 0F 11 02 F3 0F 10 05 ? ? ? ?"),
         &self->Dimension_getSkyColor));
@@ -291,7 +309,7 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("41 57 41 56 41 55 41 54 56 57 55 53 48 81 EC ? ? ? ? 44 0F 29 94 24 ? ? ? ? 44 0F 29 8C 24 ? ? ? ? 44 0F 29 84 24 ? ? ? ? 0F 29 BC 24 ? ? ? ? 0F 29 B4 24 ? ? ? ? 4C 89 C6"),
         &self->_updatePlayer));
     push(Direct(SUNSIG("Actor::attack"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4D 89 CD 4D 89 C6 48 89 D6 48 89 CF 41 8B 80"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4D 89 CD 4D 89 C6 48 89 D6 48 89 CF 41 8B 80", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4D 89 CD 4D 89 C6"),
         &self->Actor_attack));
     push(Direct(SUNSIG("GameMode::attack"),
         SUNSIG("56 48 83 EC 30 48 89 D6 48 8D 05 ? ? ? ? 48 89 44 24 20 E8 ? ? ? ? 48 89 F0 48 83 C4 30 5E C3"),
@@ -312,7 +330,7 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("56 48 83 EC ? 48 89 CE 48 8B 89 ? ? ? ? 48 8B 01 48 8B 40 ? FF 15"),
         &self->GameMode_tick));
     push(Direct(SUNSIG("LocalPlayer::applyTurnDelta"),
-        SUNSIG("55 41 57 41 56 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 55 ? 44 0F 29 4D ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? FE FF FF FF 49 89 D4 48 89 CE 48 8B 89"),
+        SUNSIG_P("55 41 57 41 56 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 55 ? 44 0F 29 4D ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? FE FF FF FF 49 89 D4 48 89 CE 48 8B 89", "55 41 57 41 56 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 55 50"),
         &self->LocalPlayer_applyTurnDelta));
     push(Direct(SUNSIG("SafeWalk::edgeClampPrimary"),
         SUNSIG("83 E1 01 88 48 ? 75 ? E9 ? ? ? ?"),
@@ -327,13 +345,13 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("48 8D 54 24 30 48 89 CB 48 89 F9 4D 89 C6 E8 ? ? ? ? 48 89 06"),
         &self->BlockSource_getBlock, 15, 19));
     push(Direct(SUNSIG("NameTag_buildForActor"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 95 ? ? ? ? 44 0F 29 8D ? ? ? ? 44 0F 29 85 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4C 89 8D ? ? ? ? 4D 89 C7 49 89 D6 48 89 CB 48 8B BD ? ? ? ?"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 95 ? ? ? ? 44 0F 29 8D ? ? ? ? 44 0F 29 85 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4C 89 8D ? ? ? ? 4D 89 C7 49 89 D6 48 89 CB 48 8B BD ? ? ? ?", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 95 ? ? ? ? 44 0F 29 8D ? ? ? ? 44 0F 29 85 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4C 89 CB 4D 89 C4 48 89 D7"),
         &self->Nametag_buildForActor));
     push(Backstep(SUNSIG("NameTag_buildForActor(backstep)"),
-        SUNSIG("48 8B BD 20 02 00 00 48 8B 07 48 8B 80 28 02 00 00 48 89 F9 FF 15 ? ? ? ? 48 8B 10 B9 28 02 00 00"),
-        &self->Nametag_buildForActor, 0x5C));
+        SUNSIG_P("48 8B BD 20 02 00 00 48 8B 07 48 8B 80 28 02 00 00 48 89 F9 FF 15 ? ? ? ? 48 8B 10 B9 28 02 00 00", "48 8D 8D ? ? ? ? 48 8D 95 ? ? ? ? 41 B0 0A E8"),
+        &self->Nametag_buildForActor, SUN_V(0x5C, 0x109)));
     push(Direct(SUNSIG("Unknown::renderNametag"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 58 02 00 00 48 8D AC 24 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? ? ? ? ? 48 89 CE"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 58 02 00 00 48 8D AC 24 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? ? ? ? ? 48 89 CE", "55 41 56 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4C 89 CF 4C 89 C3 48 89 D6 49 89 CE 4C 89 C1"),
         &self->Unknown_renderNametag));
     push(Direct(SUNSIG("ItemUseSlowdownApply"),
         SUNSIG("F3 0F 10 02 F3 0F 59 C0 F2 41 0F 10 48 ? 0F 14 C0 0F 59 C1 41 0F 13 40 ? 41 C7 01 00 00 00 00 C3"),
@@ -345,7 +363,7 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("41 B8 14 00 00 00 4C 89 F1 E8"),
         &self->SplashText_convert, 10, 14));
     push(Direct(SUNSIG("CameraSetup_writeMatrices"),
-        SUNSIG("56 57 48 83 EC 68 44 0F 29 4C 24 50 44 0F 29 44 24 40 0F 29 7C 24 30 0F 29 74 24 20 48 89 D7 48 89 CE 48 8B 81 A8 01 00 00 48 85 C0 0F 84 ? ? ? ? 80 38 00 75 ? C7 04 25 00 00 00 00 DE C0 AD DE 48 8B 8E B8 01 00 00 48 8B 01 48 8B 80 C0 05 00 00 FF 15 ? ? ? ?"),
+        SUNSIG_P("56 57 48 83 EC 68 44 0F 29 4C 24 50 44 0F 29 44 24 40 0F 29 7C 24 30 0F 29 74 24 20 48 89 D7 48 89 CE 48 8B 81 A8 01 00 00 48 85 C0 0F 84 ? ? ? ? 80 38 00 75 ? C7 04 25 00 00 00 00 DE C0 AD DE 48 8B 8E B8 01 00 00 48 8B 01 48 8B 80 C0 05 00 00 FF 15 ? ? ? ?", "41 57 41 56 41 54 56 57 53 48 81 EC ? ? ? ? 44 0F 29 9C 24 ? ? ? ? 44 0F 29 94 24 ? ? ? ? 44 0F 29 8C 24 ? ? ? ? 44 0F 29 84 24 ? ? ? ? 0F 29 BC 24"),
         &self->CameraSetup_writeMatrices));
     push(Direct(SUNSIG("FlameRenderer_draw"),
         SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 AD ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 9D ? ? ? ? 44 0F 29 95 ? ? ? ? 44 0F 29 8D ? ? ? ? 44 0F 29 85 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 48 8B 3A 48 85 FF"),
@@ -399,15 +417,15 @@ void SigManager::buildTable(SigEntry* t, size_t* count) {
         SUNSIG("41 C6 45 38 01 F3 44 0F 59 0D ? ? ? ? F2 0F 11 B5 A0 00 00 00 C7 85 A8 00 00 00 00 00 00 00 F3 44 0F 59 0D ? ? ? ? 48 8D 8D 20 01 00 00 4C 8D 8D A0 00 00 00 4C 89 FA 41 0F 28 D1 E8 ? ? ? ?"),
         &self->ItemInHand_swingAngleLoad));
     push(Direct(SUNSIG("ItemInHandRenderer::render"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 68 02 00 00 48 8D AC 24 80 00 00 00 44 0F 29 A5 D0 01 00 00 44 0F 29 9D C0 01 00 00 44 0F 29 95 B0 01 00 00 44 0F 29 8D A0 01 00 00 44 0F 29 85 90 01 00 00 0F 29 BD 80 01 00 00 0F 29 B5 70 01 00 00 48 C7 85 68 01 00 00 FE FF FF FF 44 89 CF 4D 89 C6 48 89 D3 48 89 CE 48 8B 49 38 48 8B 01 48 8B 80 F0 00 00 00"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 68 02 00 00 48 8D AC 24 80 00 00 00 44 0F 29 A5 D0 01 00 00 44 0F 29 9D C0 01 00 00 44 0F 29 95 B0 01 00 00 44 0F 29 8D A0 01 00 00 44 0F 29 85 90 01 00 00 0F 29 BD 80 01 00 00 0F 29 B5 70 01 00 00 48 C7 85 68 01 00 00 FE FF FF FF 44 89 CF 4D 89 C6 48 89 D3 48 89 CE 48 8B 49 38 48 8B 01 48 8B 80 F0 00 00 00", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 A5 ? ? ? ? 44 0F 29 9D ? ? ? ? 44 0F 29 95 ? ? ? ? 44 0F 29 8D ? ? ? ? 44 0F 29 85 ? ? ? ? 0F 29 BD ? ? ? ? 0F 29 B5 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 44 88 8D"),
         &self->ItemInHandRenderer_render));
 
     push(Direct(SUNSIG("UIContext::drawImage"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC B8 00 00 00 48 8D AC 24 ? ? ? ? 44 0F 29 4D ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? FE FF FF FF 4D 89 CE 4D 89 C4 48 89 55 ? 48 89 CF 4C 8B AD ? ? ? ? 48 8B B5 ? ? ? ? 0F B6 85 ? ? ? ? 88 45 ? 48 8B 41 10"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC B8 00 00 00 48 8D AC 24 ? ? ? ? 44 0F 29 4D ? 44 0F 29 45 ? 0F 29 7D ? 0F 29 75 ? 48 C7 45 ? FE FF FF FF 4D 89 CE 4D 89 C4 48 89 55 ? 48 89 CF 4C 8B AD ? ? ? ? 48 8B B5 ? ? ? ? 0F B6 85 ? ? ? ? 88 45 ? 48 8B 41 10", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 44 0F 29 4D 20 44 0F 29 45 10 0F 29 7D 00 0F 29 75 F0 48 C7 45 E8 FE FF FF FF 4C 89 CB 4D 89 C6 48 89 55 B0"),
         &self->UIContext_drawImage));
     // todo remove this garbage.
     push(Direct(SUNSIG("HotbarRenderer::pathBuilder"),
-        SUNSIG("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 05 00 00 48 8D AC 24 80 00 00 00 48 C7 85 90 04 00 00 FE FF FF FF 4D 89 C7 48 89 D3 48 89 CF 4C 89 8D 68 04 00 00 49 8B 81 A0 00 00 00 48 8B 70 F0"),
+        SUNSIG_P("55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC 18 05 00 00 48 8D AC 24 80 00 00 00 48 C7 85 90 04 00 00 FE FF FF FF 4D 89 C7 48 89 D3 48 89 CF 4C 89 8D 68 04 00 00 49 8B 81 A0 00 00 00 48 8B 70 F0", "55 41 57 41 56 41 55 41 54 56 57 53 48 81 EC ? ? ? ? 48 8D AC 24 ? ? ? ? 48 C7 85 ? ? ? ? FE FF FF FF 4C 89 C3 49 89 D7 48 89 CF"),
         &self->UIHotbarPathBuilder));
     {
         SigEntry e{};
@@ -523,9 +541,47 @@ void SigManager::Initialize() {
     scanner.SetVerbose(false);
     scanner.ScanAllChunked(names, patterns, matches);
 
+    const uintptr_t imageBase = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+    size_t unavailable = 0;
     for (size_t i = 0; i < count; ++i) {
-        if (!applyEntry(table[i], matches[i]))
+        if (!applyEntry(table[i], matches[i])) {
+            ++unavailable;
             LOG_WARN(std::string("Signature unavailable: ") + table[i].name, "SigManager");
+        } else if (matches[i]) {
+            // Match address as an RVA, to compare with the Vesper hook status file.
+            // kind: 0 Direct, 1 Rel32, 2 Offset32, 3 Offset32Pair, 4 ItemNameWalk,
+            // 5 EffectInstFields, 6 Backstep. Rel32/Offset entries resolve elsewhere.
+            char rva[40];
+            std::snprintf(rva, sizeof(rva), "0x%llX", static_cast<unsigned long long>(matches[i] - imageBase));
+            LOG_INFO(std::string("sig ") + table[i].name + " kind=" +
+                     std::to_string(static_cast<int>(table[i].resolve)) + " match RVA " + rva, "SigManager");
+        }
     }
+    LOG_INFO("Signature scan: " + std::to_string(count - unavailable) + " of " +
+             std::to_string(count) + " resolved, " + std::to_string(unavailable) +
+             " unavailable", "SigManager");
+#ifdef SUNSTEAD_BARITONE_ONLY
+    {
+        // 1.26.70.3: the Vesper package confirms these three ([high]); each moved by +8 from the
+        // 1.26.6x defaults. Log what the scan decoded, then use the confirmed values, because a
+        // wrong state-vector offset makes the player look like "not in a world".
+        auto& om = OffsetManager::GetInstance();
+        char b[220];
+        std::snprintf(b, sizeof(b),
+                      "actor offsets from scan: StateVector=0x%X AABB=0x%X Rotation=0x%X; using 0x248/0x250/0x258",
+                      om.Actor_mStateVector, om.Actor_mAABB, om.Actor_mRotation);
+        LOG_INFO(b, "SigManager");
+        om.Actor_mStateVector = 0x248;
+        om.Actor_mAABB = 0x250;
+        om.Actor_mRotation = 0x258;
+
+        // Where did our Rel32 for BlockSource::getBlock end up? The package says 0x3FC4510.
+        const uintptr_t base = reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
+        char g[160];
+        std::snprintf(g, sizeof(g), "BlockSource::getBlock resolved to RVA 0x%llX (package: 0x3FC4510)",
+                      static_cast<unsigned long long>(BlockSource_getBlock ? BlockSource_getBlock - base : 0));
+        LOG_INFO(g, "SigManager");
+    }
+#endif
     SDKRuntime::Publish();
 }

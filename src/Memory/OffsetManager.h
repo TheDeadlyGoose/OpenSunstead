@@ -148,7 +148,16 @@ namespace ChatScreen {
     namespace VTable {
         constexpr int Packet_getId               = 1;
         constexpr int PacketSender_send          = 2;
+#ifdef SUNSTEAD_BARITONE_ONLY
+        constexpr int ClientInstance_getLocalPlayer = 13;   // 1.26.70.3 (0xD); was 30 on 1.26.6x
+#else
         constexpr int ClientInstance_getLocalPlayer = 30;
+#endif
+#ifdef SUNSTEAD_BARITONE_ONLY
+        constexpr int ClientInstance_getRegion = 12;   // 1.26.70.3 (0xC); 0x1D is a bool getter now
+#else
+        constexpr int ClientInstance_getRegion = 29;   // 1.26.6x (0x1D)
+#endif
         constexpr int ClientInstance_getGuiData = 216;
         constexpr int ClientInstance_getGameRenderer = 184;
         constexpr int ClientInstance_getRendererHelper = 186;

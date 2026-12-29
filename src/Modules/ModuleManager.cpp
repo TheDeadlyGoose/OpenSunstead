@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "ModuleManager.h"
 #include "../Core/CrashHandler.h"
 #include "../SDK/Network/Packet.h"
@@ -271,6 +272,20 @@ void ModuleManager::Initialize() {
     modules.push_back(std::make_unique<Trail>());
     modules.push_back(std::make_unique<Player>());
 
+#ifdef SUNSTEAD_BARITONE_ONLY
+    // Pathfinder-only build: keep just the walker, its control GUI and the notifications.
+    // The other modules are PARKED, not destroyed: Chat and ToggleSounds keep static pointers
+    // to themselves that the window-procedure hook and others still read every frame.
+    static std::vector<std::unique_ptr<Module>> sParkedModules;
+    for (auto& m : modules) {
+        const std::string& n = m->GetName();
+        if (n != "Baritone" && n != "Notifications" && n != "ClickGUI")
+            sParkedModules.push_back(std::move(m));   // leaves a null entry behind
+    }
+    modules.erase(std::remove_if(modules.begin(), modules.end(),
+        [](const std::unique_ptr<Module>& m) { return !m; }), modules.end());
+#endif
+
     for (auto& mod : modules) mod->SnapshotDefaultPos();
 
     for (auto& mod : modules) {
@@ -288,12 +303,9 @@ void ModuleManager::Initialize() {
         modulesByName.emplace(mod->GetName(), mod.get());
     }
 
-    GetModuleByName("Watermark")->SetEnabled(true);
-    GetModuleByName("Notifications")->SetEnabled(true);
-    GetModuleByName("ArrayList")->SetEnabled(true);
-    GetModuleByName("ToggleSounds")->SetEnabled(true);
-    GetModuleByName("AntiBot")->SetEnabled(true);
-    GetModuleByName("Chat")->SetEnabled(true);
+    for (const char* defName : { "Watermark", "Notifications", "ArrayList", "ToggleSounds", "AntiBot", "Chat" }) {
+        if (Module* dm = GetModuleByName(defName)) dm->SetEnabled(true);   // null-safe: modules may be filtered out
+    }
 
 }
 

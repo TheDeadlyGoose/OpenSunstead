@@ -9,6 +9,11 @@
 extern uintptr_t g_GuiData_displayClientMessage;
 extern uintptr_t g_MinecraftPackets_createPacket;
 
+#ifdef SUNSTEAD_BARITONE_ONLY
+// Defined in Baritone.cpp: shows a message as a Sunstead notification.
+void SunsteadChatToastFallback(const std::string& text);
+#endif
+
 namespace SDK {
 namespace Chat {
 
@@ -32,6 +37,12 @@ inline bool sendCommand(const std::string& command) {
 }
 
 inline bool displayClientMessage(const std::string& text) {
+#ifdef SUNSTEAD_BARITONE_ONLY
+    // Pathfinder-only: always show client messages as Sunstead notifications. The game's chat
+    // function resolves on 1.26.70.3 now, but its output was not visible.
+    SunsteadChatToastFallback(text);
+    return true;
+#endif
     if (!g_GuiData_displayClientMessage) return false;
     ClientInstance* ci = ClientInstance::get();
     if (!ci || !sdk_safe_ptr(ci, 0x200)) return false;

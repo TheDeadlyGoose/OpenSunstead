@@ -15,7 +15,7 @@ public:
         mPosX = 0.f;
         mPosY = 0.f;
         AddSetting(new EnumSetting("Style", "Notification style preset", 1, { "Stead", "Nova" }));
-        AddSetting(new NumberSetting("Scale", "Overall scale of the notification card", 1.0f, 0.5f, 2.5f, 0.05f));
+        AddSetting(new NumberSetting("Scale", "Overall scale of the notification card", 1.35f, 0.5f, 2.5f, 0.05f));
         AddSetting(new NumberSetting("Duration", "How long each notification stays visible (seconds)", 3.0f, 0.5f, 30.0f, 0.5f));
         AddSetting(new NumberSetting("Opacity", "Background plate opacity", 0.85f, 0.05f, 1.0f, 0.01f));
         AddSetting(new NumberSetting("Dim", "Backdrop dim strength behind the cards", 0.25f, 0.0f, 1.0f, 0.05f));

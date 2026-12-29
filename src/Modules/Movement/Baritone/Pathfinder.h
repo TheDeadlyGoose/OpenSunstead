@@ -14,6 +14,9 @@ public:
 
     [[nodiscard]] SearchStatus getStatus() const { return status; }
     [[nodiscard]] std::size_t getExpandedNodeCount() const { return expanded; }
+    // True when the last search ran out of cells to explore (the goal is unreachable),
+    // as opposed to stopping at the node cap.
+    [[nodiscard]] bool openSetExhausted() const { return exhausted; }
     [[nodiscard]] const std::vector<PathNode>& getPath() const { return result; }
     [[nodiscard]] std::vector<PathNode> getBestPathSoFar() const;
 
@@ -50,6 +53,7 @@ private:
     double bestHeuristic = 0.0;
     double bestScore = 0.0;
     std::size_t expanded = 0;
+    bool exhausted = false;
     SearchStatus status = SearchStatus::Cancelled;
 
     std::vector<QueueEntry> open;

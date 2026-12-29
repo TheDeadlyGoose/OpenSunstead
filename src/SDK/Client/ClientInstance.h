@@ -11,6 +11,7 @@
 #include "../../Core/Logger.h"
 
 extern uintptr_t g_PlatformGameCoreAddr,g_ClientInstance_grabCursor,g_ClientInstance_releaseCursor;
+extern void* g_SunsteadCapturedCI;   // set by the cursor hooks (pathfinder-only build)
 extern uintptr_t g_RakNetInstance_ctor;
 extern uintptr_t g_GuiData_displayClientMessage;
 extern uintptr_t g_Level_getRuntimeActorList;
@@ -37,6 +38,12 @@ class ClientInstance{public:static ClientInstance* get();
     LevelRenderer* getLevelRenderer(){return*(LevelRenderer**)((uintptr_t)this+Offsets().CI_LevelRenderer);}
     // The virtual returns a NonOwnerPointer; its third qword is the GuiData object.
     GuiData* getGuiData(){
+#ifdef SUNSTEAD_BARITONE_ONLY
+        // 1.26.70.3: the GuiData pointer is the member at +0x668 (vfunc 0x13A is just
+        // "mov rax,[rcx+0x668]"). The old NonOwnerPointer virtual (index 216) is some other
+        // function now and must not be called.
+        return *(GuiData**)((uintptr_t)this + 0x668);
+#endif
         void** vt = *(void***)this;
         if (vt && sdk_safe_ptr(vt,Layout::VTable::Guard(Layout::VTable::ClientInstance_getGuiData))) {
             struct GuiDataNOP { void* ctrl; void* weak; GuiData* obj; } nop{};
@@ -262,7 +269,13 @@ class RakNetConnector{public:
 class GuiData{public:float getWidth(){return*(float*)((uintptr_t)this+0x30);}float getHeight(){return*(float*)((uintptr_t)this+0x34);}
     float getGuiScale(){if(!sdk_safe_ptr(this,0x64))return 0.f;float s=*(float*)((uintptr_t)this+Offsets().GD_GuiScale);return(s>0.05f&&s<64.f)?s:0.f;}
     float getGuiScaleFrac(){if(!sdk_safe_ptr(this,0x64))return 0.f;float f=*(float*)((uintptr_t)this+Offsets().GD_GuiScaleFrac);return(f>0.f&&f<64.f)?f:0.f;}
-    void updateGuiScale(float s){if(s<=0.0f)s=1.0f;float frac=1.0f/s;*(float*)((uintptr_t)this+Offsets().GD_GuiScale)=s;*(float*)((uintptr_t)this+Offsets().GD_GuiScaleFrac)=frac;float sx=*(float*)((uintptr_t)this+Offsets().GD_Width);float sy=*(float*)((uintptr_t)this+Offsets().GD_Height);*(float*)((uintptr_t)this+Offsets().GD_ScaledWidth)=sx*frac;*(float*)((uintptr_t)this+Offsets().GD_ScaledHeight)=sy*frac;}void displayClientMessage(const std::string& msg){if(g_GuiData_displayClientMessage){using f=void(*)(GuiData*,const std::string&,std::optional<std::string>,bool);((f)g_GuiData_displayClientMessage)(this,msg,{},false);}}};
+    void updateGuiScale(float s){if(s<=0.0f)s=1.0f;float frac=1.0f/s;*(float*)((uintptr_t)this+Offsets().GD_GuiScale)=s;*(float*)((uintptr_t)this+Offsets().GD_GuiScaleFrac)=frac;float sx=*(float*)((uintptr_t)this+Offsets().GD_Width);float sy=*(float*)((uintptr_t)this+Offsets().GD_Height);*(float*)((uintptr_t)this+Offsets().GD_ScaledWidth)=sx*frac;*(float*)((uintptr_t)this+Offsets().GD_ScaledHeight)=sy*frac;}void displayClientMessage(const std::string& msg){if(g_GuiData_displayClientMessage){
+#ifdef SUNSTEAD_BARITONE_ONLY
+using f=void(*)(GuiData*,const std::string&,bool);((f)g_GuiData_displayClientMessage)(this,msg,false);
+#else
+using f=void(*)(GuiData*,const std::string&,std::optional<std::string>,bool);((f)g_GuiData_displayClientMessage)(this,msg,{},false);
+#endif
+}}};
 
 inline MinecraftGame* Platform_GameCore::getMinecraftGame(){
     const int holderOff=Offsets().PGC_GameHolder;
@@ -273,7 +286,11 @@ inline MinecraftGame* Platform_GameCore::getMinecraftGame(){
     return *(MinecraftGame**)((uintptr_t)holder+(size_t)gameOff);
 }
 inline Platform_GameCore* Platform_GameCore::get(){if(!g_PlatformGameCoreAddr)return nullptr;void*bp=*(void**)g_PlatformGameCoreAddr;return bp?*(Platform_GameCore**)((uintptr_t)bp+Offsets().PGC_Self):nullptr;}
-inline ClientInstance* ClientInstance::get(){auto* pgc=Platform_GameCore::get();if(!pgc)return nullptr;auto* mcg=pgc->getMinecraftGame();return mcg?mcg->getPrimaryClientInstance():nullptr;}
+inline ClientInstance* ClientInstance::get(){
+#ifdef SUNSTEAD_BARITONE_ONLY
+    if(g_SunsteadCapturedCI&&sdk_safe_ptr(g_SunsteadCapturedCI,sizeof(void*)))return(ClientInstance*)g_SunsteadCapturedCI;
+#endif
+auto* pgc=Platform_GameCore::get();if(!pgc)return nullptr;auto* mcg=pgc->getMinecraftGame();return mcg?mcg->getPrimaryClientInstance():nullptr;}
 inline ClientInstance* ClientInstanceCtnr::getObject()const{return object&&sdk_safe_ptr((void*)object,sizeof(void*))?object:nullptr;}
 inline ClientInstance* MinecraftGame::getPrimaryClientInstance(){
     __try{

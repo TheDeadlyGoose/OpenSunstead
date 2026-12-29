@@ -39,6 +39,7 @@ void Pathfinder::begin(const BlockPos& startPos, std::shared_ptr<Goal> newGoal, 
     nodes.clear();
     worldCache.clear();
     open.clear();
+    exhausted = false;
     successorBuffer.reserve(24);
 
     if (!goal) {
@@ -133,8 +134,10 @@ SearchStatus Pathfinder::step(const IWorld& world) {
         }
     }
 
-    if (open.empty())
+    if (open.empty()) {
+        exhausted = true;
         finish(best == start ? SearchStatus::Failed : SearchStatus::Partial, best);
+    }
 
     return status;
 }

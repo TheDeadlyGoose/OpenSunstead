@@ -3,6 +3,7 @@
 #include "CommandManager.h"
 #include "../Modules/Movement/Baritone.h"
 #include "../Utils/MCSDK.h"
+#include "../Core/Logger.h"
 
 #include <cmath>
 #include <cstdlib>
@@ -35,11 +36,13 @@ public:
         SDK::ClientInstance* ci = SDK::ClientInstance::get();
         SDK::Actor* lp = ci ? ci->getLocalPlayer() : nullptr;
         if (!lp) {
+            LOG_INFO(std::string("goto: no local player, ci=") + (ci ? "ok" : "null"), "Baritone");
             chat.PrintToChat("§cNot in a world.");
             return;
         }
         Vec3 pos{};
         if (!SDK::sehGetPos(lp, &pos)) {
+            LOG_INFO("goto: position unreadable (state vector offset?)", "Baritone");
             chat.PrintToChat("§cCould not read your position.");
             return;
         }
@@ -49,6 +52,7 @@ public:
         const int pz = (int)std::floor(pos.z);
 
         int gx = px, gy = py, gz = pz;
+        bool autoY = false;   // `.goto x z`: take the height from the ground there
 
         if (first == "here") {
             // leave gx/gy/gz at the player's own cell
@@ -67,19 +71,25 @@ public:
                 chat.PrintToChat("§cBad coordinates. Try §b.goto 100 -200");
                 return;
             }
-            gy = py;
+            autoY = true;
         } else {
             chat.PrintToChat("§cUsage: §b.goto <x> <y> <z> §7| §b.goto here §7| §b.goto stop");
             return;
         }
 
         std::string why;
-        if (!Baritone::RequestGoto(gx, gy, gz, &why)) {
+        const bool started = autoY ? Baritone::RequestGotoColumn(gx, gz, &why)
+                                   : Baritone::RequestGoto(gx, gy, gz, &why);
+        if (!started) {
             chat.PrintToChat("§cCould not start: " + why);
             return;
         }
-        chat.PrintToChat("§7Pathing to §b" + std::to_string(gx) + " " +
-                         std::to_string(gy) + " " + std::to_string(gz) + "§7…");
+        if (autoY)
+            chat.PrintToChat("§7Pathing to §b" + std::to_string(gx) + " " + std::to_string(gz) +
+                             "§7 (finding the ground)…");
+        else
+            chat.PrintToChat("§7Pathing to §b" + std::to_string(gx) + " " +
+                             std::to_string(gy) + " " + std::to_string(gz) + "§7…");
     }
 
 private:

@@ -142,6 +142,35 @@ void Sunstead::Initialize() {
 
     ConfigManager::Load("default");
 
+    // One-time defaults refresh: earlier builds saved their old values into default.json, which
+    // hides the current code defaults. Applied once (marker file); after that your own changes
+    // persist as usual. Notifications: Scale 1.35, Style Nova. ClickGUI: UI Scale 1.35.
+    {
+        const std::string marker = ConfigManager::GetConfigDirectory() + "defaults_v2.marker";
+        if (!std::filesystem::exists(marker)) {
+            const auto setNumber = [](const char* modName, const char* setName, float v) {
+                if (Module* m = ModuleManager::GetInstance().GetModuleByName(modName)) {
+                    for (auto* s : m->mSettings) {
+                        if (s->mName == setName && s->mType == SettingType::Number)
+                            static_cast<NumberSetting*>(s)->mValue = v;
+                    }
+                }
+            };
+            const auto setEnum = [](const char* modName, const char* setName, int v) {
+                if (Module* m = ModuleManager::GetInstance().GetModuleByName(modName)) {
+                    for (auto* s : m->mSettings) {
+                        if (s->mName == setName && s->mType == SettingType::Enum)
+                            static_cast<EnumSetting*>(s)->mValue = v;
+                    }
+                }
+            };
+            setNumber("Notifications", "Scale", 1.35f);
+            setEnum("Notifications", "Style", 1);   // Nova
+            setNumber("ClickGUI", "UI Scale", 1.35f);
+            std::ofstream(marker) << "defaults refreshed\n";
+        }
+    }
+
     Notifications::AddNotification("Welcome to sunstead <3!");
     g_InjectionState = InjectionState::Success;
 

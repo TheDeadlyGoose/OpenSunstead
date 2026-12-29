@@ -4,29 +4,15 @@
 
 #include "../../../SDK/SDK.h"
 #include "../../../SDK/Client/MoveInputComponent.h"
-#include "../../../Core/Logger.h"
 
 #include <algorithm>
 #include <cmath>
 #include <numbers>
-#include <string>
 
 namespace baritone {
 namespace {
 
 using bedrock_physics::playerHalfWidth;
-
-// TEMP DIAGNOSTICS: one-line snapshot of the walker state for the log.
-[[maybe_unused]] std::string dbgSnap(const char* tag, size_t idx, const Vec3& f,
-                                     const BlockPos& fb, const BlockPos& np,
-                                     int mv, bool og, float prog) {
-    return std::string(tag) + " idx=" + std::to_string(idx) +
-        " feet=(" + std::to_string(f.x) + "," + std::to_string(f.y) + "," + std::to_string(f.z) + ")" +
-        " feetBlock=(" + std::to_string(fb.x) + "," + std::to_string(fb.y) + "," + std::to_string(fb.z) + ")" +
-        " node=(" + std::to_string(np.x) + "," + std::to_string(np.y) + "," + std::to_string(np.z) + ")" +
-        " mv=" + std::to_string(mv) + " ground=" + (og ? "1" : "0") +
-        " prog=" + std::to_string(prog);
-}
 
 struct SegmentProjection {
     float progress = 0.f;
@@ -85,6 +71,8 @@ void PathExecutor::begin(std::vector<PathNode> newPath) {
     ticksOutsidePath = 0;
     lastFailureReason = "";
     travelYawActive = false;
+    directMode = false;
+    directOnTrackTicks = 0;
     resetAscendState();
     resetParkourState();
 }
@@ -93,6 +81,7 @@ void PathExecutor::stop(SDK::Actor* player) {
     clearInput(player);
     path.clear();
     index = 0;
+    directMode = false;
     ticksWithoutProgress = 0;
     ticksOutsidePath = 0;
     progressInitialized = false;
@@ -237,10 +226,10 @@ ExecutionStatus PathExecutor::tick(SDK::Actor* player, const BlockSourceWorld& w
         return ExecutionStatus::Stuck;
     }
 
-    // state->pos is the EYE position (feet + 1.62001). The planner already converts it
-    // (Baritone.cpp uses pos.y - 1.62), so path nodes are feet-level cells. Use the same
-    // feet-level Y here, otherwise feetBlock is one block above the node and a node is
-    // never counted as reached.
+    // state->pos is the eye position (feet + 1.62001). The planner converts it (see
+    // Baritone.cpp: pos.y - 1.62), so path nodes are feet-level cells. Use the same
+    // feet-level Y here, otherwise feetBlock is one block above the node and a node
+    // is never counted as reached.
     const Vec3 feet(state->pos.x, state->pos.y - 1.62001f, state->pos.z);
     // posPrev is already synchronized to pos by the time this callback runs,
     // so per-tick displacement is measured ourselves.
@@ -271,6 +260,9 @@ ExecutionStatus PathExecutor::tick(SDK::Actor* player, const BlockSourceWorld& w
         const float corridorWidth = path[index].movement == MovementType::Swim ? 1.05f : 0.82f;
         outsideActiveCorridor = projection.lateralDistance > corridorWidth;
     }
+    // Direct recovery suspends the corridor guard; keep the raw value to know when we are back.
+    const bool rawOutsideCorridor = outsideActiveCorridor;
+    if (directMode) outsideActiveCorridor = false;
 
     while (!outsideActiveCorridor && index < path.size()) {
         const auto& node = path[index];
@@ -312,6 +304,7 @@ ExecutionStatus PathExecutor::tick(SDK::Actor* player, const BlockSourceWorld& w
             const BlockPos overshoot = node.pos.offset(stepX, 0, stepZ);
             if (playerFeetBlock == overshoot && hasSafeSupport(world, overshoot)) {
                 index += 1;
+                ++nodesReached;
                 lastProgressPosition = feet;
                 ticksWithoutProgress = 0;
                 ticksOutsidePath = 0;
@@ -324,6 +317,7 @@ ExecutionStatus PathExecutor::tick(SDK::Actor* player, const BlockSourceWorld& w
         if (!reached)
             break;
         ++index;
+        ++nodesReached;
     }
 
     if (index >= path.size()) {
@@ -332,13 +326,11 @@ ExecutionStatus PathExecutor::tick(SDK::Actor* player, const BlockSourceWorld& w
     }
 
     // ---- off-path guard --------------------------------------------------
-    if (onGround && index > 0) {
+    if (onGround && index > 0 && !directMode) {
         const auto missed = projectOntoSegment(feet, path[index - 1].pos, path[index].pos);
         const bool drop = path[index].movement == MovementType::Descend ||
             path[index].movement == MovementType::Fall;
         if (missed.progress > (drop ? 2.25f : 1.35f)) {
-            LOG_INFO(dbgSnap("overshot", index, feet, playerFeetBlock, path[index].pos,
-                             (int)path[index].movement, onGround, missed.progress), "Baritone");
             clearInput(player);
             lastFailureReason = "overshot movement node";
             return ExecutionStatus::OffPath;
@@ -364,20 +356,67 @@ ExecutionStatus PathExecutor::tick(SDK::Actor* player, const BlockSourceWorld& w
         lastProgressPosition = feet;
         ticksWithoutProgress = 0;
     } else if (++ticksWithoutProgress > 80) {
-        LOG_INFO(dbgSnap("stall", index, feet, playerFeetBlock, path[index].pos,
-                         (int)path[index].movement, onGround, 0.f), "Baritone");
         clearInput(player);
         lastFailureReason = "no movement progress";
         return ExecutionStatus::Stuck;
     }
 
-    const auto& node = path[index];
-    {
-        static int s_dbgTick = 0;   // TEMP: log the walker state about twice a second
-        if (++s_dbgTick % 10 == 0)
-            LOG_INFO(dbgSnap("walk", index, feet, playerFeetBlock, node.pos,
-                             (int)node.movement, onGround, 0.f), "Baritone");
+    // ---- direct recovery: walk straight at the next node -----------------------
+    if (directMode) {
+        const auto& dn = path[index];
+        bool rawOvershot = false;
+        if (onGround && index > 0) {
+            const auto m = projectOntoSegment(feet, path[index - 1].pos, dn.pos);
+            const bool dr = dn.movement == MovementType::Descend || dn.movement == MovementType::Fall;
+            rawOvershot = m.progress > (dr ? 2.25f : 1.35f);
+        }
+        if (nodesReached > directStartReached || dn.movement == MovementType::Parkour) {
+            directMode = false;   // a node was reached, or a gap jump needs the normal logic
+        } else {
+            if (onGround && !rawOutsideCorridor && !rawOvershot) {
+                if (++directOnTrackTicks >= 3) directMode = false;   // back on the path
+            } else if (onGround) {
+                directOnTrackTicks = 0;
+            }
+            if (directMode && nowMs() >= directDeadlineMs) {
+                directMode = false;
+                clearInput(player);
+                lastFailureReason = "direct recovery timed out";
+                return ExecutionStatus::Stuck;
+            }
+        }
     }
+    if (directMode) {
+        const auto& stepNode = path[index];
+        Vec2 dir((float)stepNode.pos.x + 0.5f - feet.x, (float)stepNode.pos.z + 0.5f - feet.z);
+        const float len = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+        if (len > 0.001f)
+            dir /= len;
+        const float dy = (float)stepNode.pos.y - feet.y;
+        // Jump only when the next node is higher than the feet by less than 2 blocks.
+        const bool climb = onGround && dy > 0.1f && dy < 2.0f;
+        const bool swimUp = inWaterBlocks && dy >= -0.15f;
+
+        if (len > 0.001f && options.faceTravel) {
+            travelYaw = std::atan2(-dir.x, dir.y) * 180.f / std::numbers::pi_v<float>;
+            travelYawActive = true;
+        } else {
+            travelYawActive = false;
+        }
+
+        const float camYaw = player->getRotation()
+            ? player->getRotation()->rotation.y * std::numbers::pi_v<float> / 180.f : 0.f;
+        const Vec2 fwd(-std::sin(camYaw), std::cos(camYaw));
+        const Vec2 rgt(fwd.y, -fwd.x);
+        const float fAmt = std::clamp(fwd.x * dir.x + fwd.y * dir.y, -1.f, 1.f);
+        const float sAmt = std::clamp(rgt.x * dir.x + rgt.y * dir.y, -1.f, 1.f);
+        const bool sprintNow = options.sprint && fAmt > 0.8f && !inWaterBlocks;
+
+        writeInput(player, fAmt, sAmt, sprintNow, climb || swimUp, false);
+        return ExecutionStatus::Running;
+    }
+
+    const auto& node = path[index];
 
     // ---- per-movement steering -------------------------------------------
     const Vec3 target((float)node.pos.x + 0.5f, (float)node.pos.y, (float)node.pos.z + 0.5f);

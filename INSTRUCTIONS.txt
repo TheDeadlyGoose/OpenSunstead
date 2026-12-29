@@ -1,0 +1,208 @@
+SUNSTEAD PATHFINDER-ONLY BUILD FOR MINECRAFT BEDROCK 1.26.70.3   (UNTESTED)
+=========================================================================
+Made without the ability to compile or run it. If the build fails, send the error.
+
+WHAT IT DOES (only when the SUNSTEAD_BARITONE_ONLY define is set)
+  * Version gate accepts exactly 1.26.70.3.
+  * ClientInstance_getLocalPlayer vtable index 30 -> 13 (0xD), from Vesper's package.
+  * Dimension::getTimeOfDay uses Vesper's verified 26.70.3 pattern.
+  * Installs only: _updatePlayer + getPerspective, getTimeOfDay + getSkyColor,
+    chat command hooks, BlockSource::getBlock, and a reduced screen hook that only publishes
+    the current screen name (the GUI key and command palette only work on "hud_screen").
+    No other hooks, no packet hook.
+  * Queued chat commands (.goto, .help ...) are drained from the _updatePlayer hook; they
+    normally run from the renderLevel hook, which is not installed in this build.
+  * Baritone now has click-GUI controls: Goal (type "x y z", "x z" or ~ relative),
+    "Goal = My Position", Go and Stop. Go / Stop / My Position act as buttons: they run
+    once and flip back off. These settings exist in normal builds too.
+  * Command replies and other client messages appear as notifications titled "Sunstead"
+    (the game's chat function is missing on 1.26.70.3).
+  * Keeps only the Baritone, Notifications and ClickGUI modules. The others are parked
+    (alive but never ticked or shown), because Chat and ToggleSounds keep static pointers
+    to themselves; destroying them left a dangling pointer that froze all input.
+  * Baritone: new setting "Use Notifications" (under Notify). When on, walker messages
+    appear as Sunstead notifications instead of chat. Default ON in this build, OFF
+    otherwise. "Silent Rotation" defaults OFF in this build (no packet hook).
+  Normal builds (no define) behave as before, apart from a null-safe default-enable loop
+  in ModuleManager.cpp.
+
+WHY ALL CELLS READ AS NOT LOADED (found in the newest log)
+  The BlockSource is fine: getBlock resolved to RVA 0x3FC4510, getRegion's object has vtable slot 2
+  == getBlock, and the owner thread matches. The search expands 1 node and fails because
+  BlockSource::getBlock() in the SDK drops every block whose BlockLegacy name cannot be read with
+  the 1.26.6x offsets (Block+0x68, BlockLegacy+0xE8). The layout probe never saw a block because
+  it used that same filtered call. It now uses a raw vtable call (new BlockSource::getBlockRaw), so
+  it can find the real offsets. Tested against a fake world whose normal getBlock rejects
+  everything. Files: SDK\World\World.h, SDK\World\BlockLayoutProbe.h.
+
+BLOCK SOURCE FROM THE GAME FIRST (pathfinder-only build)
+  Last run: the layout probe reported "only 0 readable blocks": the BlockSource handed out by the
+  getBlock capture hook could not read a single block, so every cell looked unloaded. The hook
+  was never confirmed to sit on the real BlockSource::getBlock (our Rel32 for it is unverified),
+  and the getRegion fallback never ran because the capture returned something first.
+  * The build now asks the game first (ClientInstance vtable slot 0xC) and no longer installs the
+    getBlock capture hook at all in this build.
+  * Logged once: "BlockSource via getRegion: bs=.. vt2=.. expectedGetBlock=..". vt2 (vtable slot 2)
+    should equal expectedGetBlock; if it does, the object is a real BlockSource.
+  * Logged at scan time: "BlockSource::getBlock resolved to RVA 0x... (package: 0x3FC4510)".
+  Files: Hooks\BlockSourceHooks.cpp, Hooks\GameHooks.cpp, Memory\SigManager.cpp.
+
+BLOCK LAYOUT PROBE AND SEARCH DIAGNOSTICS
+  The last log shows the ClientInstance and player are found, the search starts, and it ends in
+  the same second with "no path found" (nothing could be expanded from the start cell). Prime
+  suspect: block names cannot be read, because Block -> BlockLegacy (+0x68) and the name string
+  (BlockLegacy +0xE8) are 1.26.6x offsets. Then every cell looks "not loaded".
+  * When the block under the player cannot be named, beginSearch now probes live blocks (the
+    ground and the air above) for the real offsets, up to 3 tries per session. Success logs
+    "block layout found: legacy at Block+0x.., name at BlockLegacy+0x.. (air='air', ground='..')".
+    Failure logs "block layout probe FAILED" plus candidate pointer slots and the strings they lead
+    to, so the offsets can be read from the log. The probe was tested against a fake world with a
+    shifted layout and decoy strings. World.h now keeps the two offsets in variables.
+  * Every search logs "search finished: Found/Partial/Failed, expanded N, goal x,y,z".
+  * A failed search logs the start and goal cells: (x,y,z)L1S1 = loaded and solid.
+  Files: SDK\World\World.h, SDK\World\BlockLayoutProbe.h (new), Modules\Movement\Baritone.cpp.
+
+CLIENTINSTANCE CAPTURE (pathfinder-only build)
+  The log of the previous build shows "ci=0x0": ClientInstance::get() returns null on 1.26.70.3
+  (its platform/game/client-map chain uses 1.26.6x offsets). The Actor offsets were fine: the
+  scan decoded exactly 0x248/0x250/0x258. The build now hooks ClientInstance::grabCursor and
+  releaseCursor (both matched the package RVAs) and remembers their `this`, and
+  ClientInstance::get() returns it. The pointer is captured the first time the game
+  grabs/releases the cursor, e.g. when you open or close chat or press Esc, so open and close
+  chat once after injecting. The log says "ClientInstance captured: 0x...".
+  Failure messages now tell you to do that. Files: Hooks\VisualHooks.cpp, Hooks\HookShared.h,
+  Hooks\GameHooks.cpp, SDK\Client\ClientInstance.h, Modules\Movement\Baritone.cpp.
+
+ACTOR OFFSETS AND LOUD FAILURES (pathfinder-only build)
+  * Likely cause of "not in a world": Actor offsets. Sunstead decodes them from signatures
+    with 1.26.6x defaults 0x240/0x248/0x250. The Vesper package confirms 0x248/0x250/0x258 on
+    1.26.70.3, so the build now forces those three after the scan (and logs what the scan decoded:
+    "actor offsets from scan: ..."). File: Memory\SigManager.cpp.
+  * Notification cards no longer use the Enabled/Disabled types for messages. A red error
+    used to show as "Baritone Disabled" / "Sunstead Disabled"; now the real text is shown.
+  * Failures are logged without needing the Debug setting: "beginSearch failed: ci=.. lp=..
+    stateVector=..", "feetCell failed: ..", "goto: ..", and "toast [title] text" for every
+    notification. Files: Modules\Movement\Baritone.cpp, Commands\GotoCommand.h.
+
+GUI DATA POINTER (pathfinder-only build)
+  getGuiData() now reads the member at ClientInstance+0x668 instead of calling the old
+  NonOwnerPointer virtual (index 216), which is some other function on 1.26.70.3.
+  File: SDK\Client\ClientInstance.h.
+
+FIXES FROM THE "new_logic" RUN
+  * Screen name flicker: chat_screen is drawn on top of hud_screen every frame, so the
+    published screen name flipped between them ~128 times in that log. The preview card
+    ("Example | Notification preview") restarted each time. The overlay name is now held
+    while it is still drawn (150 ms grace). Pathfinder-only build; Hooks\ScreenHooks.cpp.
+  * Client messages (command replies etc.) are always shown as Sunstead notifications in the
+    pathfinder-only build. SDK\Client\Chat.h. Debug builds also log "running chat command: ..."
+    (Hooks\ChatHooks.cpp) so it is visible whether a command ran.
+  * Notifications Scale default is now 1.35 (Style default was already Nova); ClickGUI UI
+    Scale default 1.35. Saved settings override code defaults, so Core\Sunstead.cpp applies
+    these values ONCE on the first start (marker file defaults_v2.marker in
+    %APPDATA%\Sunstead\configs). Delete that marker to apply them again; delete default.json
+    to reset every setting.
+  * Debug builds log "Baritone enabled/disabled (state N)" and "GUI: Go pressed, goal=...".
+  Files: Hooks\ScreenHooks.cpp, Hooks\ChatHooks.cpp, SDK\Client\Chat.h,
+  Modules\Visual\Notifications.h, Core\Sunstead.cpp, Modules\Movement\Baritone.cpp.
+
+AUTO GROUND HEIGHT FOR ".goto x z" (all builds)
+  With two numbers (command or the GUI Goal field) the height now comes from the ground in
+  that column instead of your own height:
+    * the column is scanned from the top of the dimension's own build range down (overworld
+      -64..320, Nether 0..128, so the Nether roof is never offered) for standing cells: a solid
+      block with room above it, using the same check as the pathfinder. Highest first, at most 8.
+    * the highest cell is tried first. If no path to it can be found, the next lower cell is
+      tried, and so on. "No path" means: the search found nothing, explored everything it
+      could reach without getting there, or could only end up beside the goal column without
+      reaching the goal cell. (A far goal where the search simply stops at its node limit is
+      NOT treated as unreachable; the partial path is walked as before.)
+    * there is no "air below the block" test; pathing decides.
+    * if the column is not loaded, your own height is used and a message says so.
+  The goal height shown in "pathing to x y z" is the one that was chosen.
+  Files: Commands\GotoCommand.h, Modules\Movement\Baritone.cpp / Baritone.h,
+  Modules\Movement\Baritone\Pathfinder.cpp / Pathfinder.h (openSetExhausted()),
+  Modules\Movement\Baritone\BaritoneWorld.cpp / BaritoneWorld.h (heightRange()).
+
+SIGNATURE SCAN DIAGNOSTICS (Memory\MemoryScanner.cpp)
+  The scan now logs how many patterns/MB it covers, a progress line every 5 s naming the
+  pattern each worker is on, and at the end the total time plus every pattern that took
+  500 ms or more. If initialization hangs, the last progress line names the culprit.
+
+1.26.70.3 HOOK PORT AND WORLD FIX (pathfinder-only build)
+  * 26 signatures ported from the Vesper dev's hook list (patterns, plus the Rel32/Backstep
+    offsets for TextPacket::buildChat, ItemStack vtable and the nametag backstep). Old
+    patterns stay in the file; SUNSIG_P picks the new one only with SUNSTEAD_BARITONE_ONLY.
+  * GuiData::displayClientMessage lost a parameter on 26.70.3; the call prototype is
+    updated, so real chat messages work again when the pattern resolves.
+  * "no world to search": the block source is now also fetched straight from the game
+    (ClientInstance vtable slot 0xC) when the getBlock capture has nothing. The failure
+    message now says whether the local player or the block source was missing.
+  * Debug builds log every resolved signature as "sig <name> kind=K match RVA 0x...".
+    Direct entries can be compared with the RVAs in the Vesper hook list.
+  * ClickGUI "UI Scale" default is now 1.35 (only used when no saved config exists).
+  Not ported (need code or offset changes first): ConnectionRequest x4 (EditionFaker patch
+  offset), mouseDevice, ReachClamp::Register12660, TextProcessor::codeRangeGate, swingRotate,
+  GameMode::getDestroyRate, OnFireClientSystem_update, FlameBillboard_draw, RakNet x2.
+
+PATH RECOVERY LADDER (all builds, not only pathfinder-only)
+  When the walker leaves the path or gets stuck, it now tries, each step at most once:
+    1. walk straight at the next node for ~3 s (jumping when the next node is higher than
+       your feet by less than 2 blocks); normal tracking resumes once you are back on the path
+    2. repath only to the 10th upcoming node and rejoin the old path from there
+    3. recalculate the whole path
+  Reaching a node counts as progress and starts a fresh ladder. The old "two hops" step is gone.
+  Files for this feature: Modules\Movement\Baritone.cpp / Baritone.h and
+  Modules\Movement\Baritone\PathExecutor.cpp / PathExecutor.h (the executor file now
+  includes the earlier eye-height fix).
+  Tuning constants are at the top of Baritone.cpp: kShortRepathAhead, kDirectRecoveryMs.
+
+FILES (copy over the matching paths under src\, keep folder structure)
+  Core\Sunstead.h
+  Hooks\GameHooks.cpp
+  Hooks\ScreenHooks.cpp
+  Hooks\VisualHooks.cpp
+  Memory\OffsetManager.h
+  Hooks\HookShared.h
+  Hooks\ChatHooks.cpp
+  Modules\Visual\Notifications.h
+  Core\Sunstead.cpp
+  Memory\MemoryScanner.cpp
+  Modules\Movement\Baritone\BaritoneWorld.cpp
+  Modules\Movement\Baritone\BaritoneWorld.h
+  SDK\Client\Chat.h
+  Memory\SigManager.cpp        (includes the earlier scan summary patch)
+  Modules\ModuleManager.cpp
+  Modules\Movement\Baritone.cpp
+  Modules\Movement\Baritone.h
+  Modules\Movement\Baritone\Pathfinder.cpp
+  Modules\Movement\Baritone\Pathfinder.h
+  Commands\GotoCommand.h
+  Hooks\BlockSourceHooks.cpp
+  SDK\Client\ClientInstance.h
+  Modules\Visual\ClickGUI.cpp
+  Modules\Movement\Baritone\PathExecutor.cpp
+  Modules\Movement\Baritone\PathExecutor.h
+
+BUILD (x64 Native Tools prompt, project folder, separate build folder)
+  set PATH=%PATH%;C:\Program Files\Git\cmd
+  cmake -S . -B build_bar -G "Visual Studio 18 2026" -A x64
+  set CL=/DSUNSTEAD_BARITONE_ONLY
+  cmake --build build_bar --config Debug
+  set CL=
+  DLL: build_bar\bin\Debug\Sunstead.dll   (Debug first: it logs the walker state)
+
+FIRST TEST (throwaway account, exactly 1.26.70.3, singleplayer first)
+  1. In the Sunstead Console / logs.txt, look for:
+       "Dimension::getTimeOfDay hooked", "_updatePlayer hooked",
+       "Game hooks initialized (pathfinder-only)", and the chat hook lines.
+  2. Open the ClickGUI, enable Baritone. Turn on its Debug setting. Notify and
+     "Use Notifications" should be on. Silent Rotation off.
+  3. Type .goto x y z a few blocks away.
+
+IF IT FAILS, THE SYMPTOM POINTS TO THE CAUSE
+  .goto does nothing ................ chat command hooks (resolved but unverified)
+  "no world to search" .............. BlockSource::getBlock / live-dimension capture
+  executor: ... unavailable ......... move input / state vector / bounding box access
+  crash on inject ................... a stale hook or the vtable index; send logs.txt
+  no notifications .................. Notifications module off, or render hook problem

@@ -1,4 +1,5 @@
 #include "MemoryScanner.h"
+#include <chrono>
 #include "../Core/Logger.h"
 
 #include <libhat/scanner.hpp>
@@ -92,10 +93,38 @@ int MemoryScanner::ScanAllChunked(const std::vector<std::string>& names,
     std::atomic<size_t> totalFound{ 0 };
     constexpr size_t kMatchLimit = 32;
 
+    // Diagnostics: which pattern each worker is on, and how long each pattern took.
+    std::vector<std::atomic<int>> currentPattern(workers);
+    for (auto& c : currentPattern) c.store(-1, std::memory_order_relaxed);
+    std::vector<std::atomic<long long>> patternMicros(n);
+    for (auto& m : patternMicros) m.store(0, std::memory_order_relaxed);
+    std::atomic<bool> scanDone{ false };
+    const auto scanStart = std::chrono::steady_clock::now();
+    LOG_INFO("scanning " + std::to_string(n) + " patterns over " +
+             std::to_string(total / (1024 * 1024)) + " MB with " + std::to_string(workers) + " workers",
+             "MemoryScanner");
+    std::thread monitor([&] {
+        int waited = 0;
+        while (!scanDone.load(std::memory_order_relaxed)) {
+            for (int k = 0; k < 20 && !scanDone.load(std::memory_order_relaxed); ++k)
+                std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            if (scanDone.load(std::memory_order_relaxed)) break;
+            waited += 5;
+            std::string msg = "scan " + std::to_string(waited) + "s: chunks claimed " +
+                std::to_string(std::min(nextChunk.load(std::memory_order_relaxed), chunkCount)) +
+                "/" + std::to_string(chunkCount) + ", workers on:";
+            for (unsigned w = 0; w < workers; ++w) {
+                const int p = currentPattern[w].load(std::memory_order_relaxed);
+                if (p >= 0 && static_cast<size_t>(p) < n) msg += " [" + names[static_cast<size_t>(p)] + "]";
+            }
+            LOG_INFO(msg, "MemoryScanner");
+        }
+    });
+
     std::vector<std::thread> pool;
     pool.reserve(workers);
     for (unsigned w = 0; w < workers; ++w) {
-        pool.emplace_back([&] {
+        pool.emplace_back([&, w] {
             for (;;) {
                 const size_t chunk = nextChunk.fetch_add(1, std::memory_order_relaxed);
                 if (chunk >= chunkCount) break;
@@ -106,6 +135,8 @@ int MemoryScanner::ScanAllChunked(const std::vector<std::string>& names,
 
                 for (size_t i = 0; i < n; ++i) {
                     if (sigs[i].empty() || matchCounts[i].load(std::memory_order_relaxed) >= kMatchLimit) continue;
+                    currentPattern[w].store(static_cast<int>(i), std::memory_order_relaxed);
+                    const auto patternStart = std::chrono::steady_clock::now();
                     const size_t overlap = std::min(sigs[i].size() - 1,
                                                     static_cast<size_t>(end - chunkEnd));
                     std::byte* const scanEnd = chunkEnd + overlap;
@@ -124,11 +155,27 @@ int MemoryScanner::ScanAllChunked(const std::vector<std::string>& names,
                         totalFound.fetch_add(1, std::memory_order_relaxed);
                         cursor = hit + 1;
                     }
+                    patternMicros[i].fetch_add(std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now() - patternStart).count(), std::memory_order_relaxed);
                 }
+                currentPattern[w].store(-1, std::memory_order_relaxed);
             }
         });
     }
     for (auto& thread : pool) thread.join();
+    scanDone.store(true, std::memory_order_relaxed);
+    monitor.join();
+    {
+        std::string slow;
+        for (size_t i = 0; i < n; ++i) {
+            const long long ms = patternMicros[i].load(std::memory_order_relaxed) / 1000;
+            if (ms >= 500) slow += " " + names[i] + "=" + std::to_string(ms) + "ms";
+        }
+        const auto totalMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+            std::chrono::steady_clock::now() - scanStart).count();
+        LOG_INFO("scan finished in " + std::to_string(totalMs) + " ms; slow patterns (>=500 ms):" +
+                 (slow.empty() ? std::string(" none") : slow), "MemoryScanner");
+    }
 
     if (matchesOut) *matchesOut = matches;
     mTotalSignatures.fetch_add(static_cast<int>(n), std::memory_order_relaxed);

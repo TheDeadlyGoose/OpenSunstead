@@ -33,6 +33,23 @@ public:
     void requestHop() { hopUntilMs = nowMs() + 600; }
     [[nodiscard]] bool hopActive() const { return nowMs() < hopUntilMs; }
 
+    // Recovery: walk straight at the next node (jumping when it is higher than the feet by
+    // less than 2 blocks) for up to timeoutMs. The corridor and overshoot checks are
+    // suspended meanwhile. Normal tracking resumes once the player is back on the path or
+    // a node is reached; otherwise tick() reports Stuck ("direct recovery timed out").
+    void beginDirectRecovery(unsigned long long timeoutMs = 3000) {
+        directMode = true;
+        directDeadlineMs = nowMs() + timeoutMs;
+        directStartReached = nodesReached;
+        directOnTrackTicks = 0;
+        ticksWithoutProgress = 0;
+        ticksOutsidePath = 0;
+        progressInitialized = false;
+    }
+    [[nodiscard]] bool directRecoveryActive() const { return directMode; }
+    // Total nodes reached so far; never reset, so differences measure real progress.
+    [[nodiscard]] std::size_t getNodesReached() const { return nodesReached; }
+
     [[nodiscard]] std::size_t getCurrentIndex() const { return index; }
     [[nodiscard]] const std::vector<PathNode>& getPath() const { return path; }
     [[nodiscard]] const char* getLastFailureReason() const { return lastFailureReason; }
@@ -56,6 +73,13 @@ private:
     std::size_t index = 0;
     const char* lastFailureReason = "";
     unsigned long long hopUntilMs = 0;
+
+    // direct recovery state
+    bool directMode = false;
+    unsigned long long directDeadlineMs = 0;
+    std::size_t directStartReached = 0;
+    std::size_t nodesReached = 0;
+    int directOnTrackTicks = 0;
 
     // progress tracking
     Vec3 lastProgressPosition{};

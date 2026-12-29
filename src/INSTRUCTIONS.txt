@@ -1,0 +1,49 @@
+SUNSTEAD PATHFINDER-ONLY BUILD FOR MINECRAFT BEDROCK 1.26.70.3   (UNTESTED)
+=========================================================================
+Made without the ability to compile or run it. If the build fails, send the error.
+
+WHAT IT DOES (only when the SUNSTEAD_BARITONE_ONLY define is set)
+  * Version gate accepts exactly 1.26.70.3.
+  * ClientInstance_getLocalPlayer vtable index 30 -> 13 (0xD), from Vesper's package.
+  * Dimension::getTimeOfDay uses Vesper's verified 26.70.3 pattern.
+  * Installs only: _updatePlayer + getPerspective, getTimeOfDay + getSkyColor,
+    chat command hooks, BlockSource::getBlock. No other hooks, no packet hook.
+  * Keeps only the Baritone, Notifications and ClickGUI modules.
+  * Baritone: new setting "Use Notifications" (under Notify). When on, walker messages
+    appear as Sunstead notifications instead of chat. Default ON in this build, OFF
+    otherwise. "Silent Rotation" defaults OFF in this build (no packet hook).
+  Normal builds (no define) behave as before, apart from a null-safe default-enable loop
+  in ModuleManager.cpp.
+
+FILES (copy over the matching paths under src\, keep folder structure)
+  Core\Sunstead.h
+  Hooks\GameHooks.cpp
+  Hooks\VisualHooks.cpp
+  Memory\OffsetManager.h
+  Memory\SigManager.cpp        (includes the earlier scan summary patch)
+  Modules\ModuleManager.cpp
+  Modules\Movement\Baritone.cpp
+  Modules\Movement\Baritone.h
+
+BUILD (x64 Native Tools prompt, project folder, separate build folder)
+  set PATH=%PATH%;C:\Program Files\Git\cmd
+  cmake -S . -B build_bar -G "Visual Studio 18 2026" -A x64
+  set CL=/DSUNSTEAD_BARITONE_ONLY
+  cmake --build build_bar --config Debug
+  set CL=
+  DLL: build_bar\bin\Debug\Sunstead.dll   (Debug first: it logs the walker state)
+
+FIRST TEST (throwaway account, exactly 1.26.70.3, singleplayer first)
+  1. In the Sunstead Console / logs.txt, look for:
+       "Dimension::getTimeOfDay hooked", "_updatePlayer hooked",
+       "Game hooks initialized (pathfinder-only)", and the chat hook lines.
+  2. Open the ClickGUI, enable Baritone. Turn on its Debug setting. Notify and
+     "Use Notifications" should be on. Silent Rotation off.
+  3. Type .goto x y z a few blocks away.
+
+IF IT FAILS, THE SYMPTOM POINTS TO THE CAUSE
+  .goto does nothing ................ chat command hooks (resolved but unverified)
+  "no world to search" .............. BlockSource::getBlock / live-dimension capture
+  executor: ... unavailable ......... move input / state vector / bounding box access
+  crash on inject ................... a stale hook or the vtable index; send logs.txt
+  no notifications .................. Notifications module off, or render hook problem

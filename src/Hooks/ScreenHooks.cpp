@@ -156,6 +156,20 @@ namespace {
             name.find("toast_screen") == std::string::npos &&
             name.find("hud_crosshair_screen") == std::string::npos;
         if (trackedScreen) {
+#ifdef SUNSTEAD_BARITONE_ONLY
+            // Overlays such as chat_screen are drawn on top of hud_screen every frame. Without this
+            // the published name flipped between the two many times a second (which also made the
+            // notification preview flicker). Keep the overlay's name while it is still being
+            // drawn: 150 ms grace after its last frame.
+            static unsigned long long s_lastOverlayMs = 0;
+            const unsigned long long nowTick = GetTickCount64();
+            if (name != "hud_screen") {
+                s_lastOverlayMs = nowTick;
+            } else if (nowTick - s_lastOverlayMs < 150) {
+                oScreenViewSetupAndRender(view, mcuirc);
+                return;
+            }
+#endif
             SDK::ScreenView::currentScreenName() = name;
             if (g_CurrentScreenName != name) {
                 g_CurrentScreenName = name;
@@ -163,6 +177,12 @@ namespace {
                 SDK::ScreenEvents::get().fire(name);
             }
 
+#ifdef SUNSTEAD_BARITONE_ONLY
+            // Pathfinder-only: the screen name is published above (GUI and command keys need
+            // "hud_screen"); skip the UI-tree edits below.
+            oScreenViewSetupAndRender(view, mcuirc);
+            return;
+#endif
             if (name == "hud_screen") {
                 static bool s_vanillaChatHidden = false;
                 Module* chatMod = ModuleManager::GetInstance().GetModuleByName("Chat");
@@ -233,6 +253,7 @@ namespace {
 }
 
 void InstallScreenHooks() {
+#ifndef SUNSTEAD_BARITONE_ONLY
     // Splash BEFORE ScreenView so the first frame already runs through it.
     uintptr_t convertAddr = SigManager::GetInstance().SplashText_convert;
     if (convertAddr) {
@@ -245,6 +266,7 @@ void InstallScreenHooks() {
     } else {
         LOG_WARN("SplashText_convert signature not found; splash stays vanilla", "GameHooks");
     }
+#endif
 
     // ScreenView must be the LAST hook — installed mid-init it raced the
     // installer and crashed.

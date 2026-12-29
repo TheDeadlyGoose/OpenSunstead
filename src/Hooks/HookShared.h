@@ -29,6 +29,7 @@ void InstallNametagHook();
 void InstallAttackHook();
 void InstallSlowdownHook();
 void InstallChatHooks();
+void InstallCursorCaptureHooks();
 void InstallInputHooks();
 void InstallNetworkHooks();
 void InstallBlockSourceHooks();

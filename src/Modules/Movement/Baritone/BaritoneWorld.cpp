@@ -109,4 +109,21 @@ BlockState BlockSourceWorld::getBlockNow(const BlockPos& pos) const {
     return classifyAt(source, pos);
 }
 
+bool BlockSourceWorld::heightRange(int* minY, int* maxY) const {
+    if (!source || !minY || !maxY) return false;
+    // BlockSource keeps its build limits at +0x38 (max) and +0x3A (min); the game's own
+    // getBlock bounds-checks against them.
+    __try {
+        const char* base = reinterpret_cast<const char*>(source);
+        const int hi = *reinterpret_cast<const int16_t*>(base + 0x38);
+        const int lo = *reinterpret_cast<const int16_t*>(base + 0x3A);
+        if (lo >= hi || hi - lo > 1024 || lo < -512 || hi > 1024) return false;
+        *minY = lo;
+        *maxY = hi;
+        return true;
+    } __except (EXCEPTION_EXECUTE_HANDLER) {
+        return false;
+    }
+}
+
 } // namespace baritone

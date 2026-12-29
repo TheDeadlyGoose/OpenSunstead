@@ -31,11 +31,17 @@ struct BlockPosHash {
     }
 };
 
+// Where a Block keeps its BlockLegacy pointer and where BlockLegacy keeps its name string.
+// 1.26.6x values; SDK/World/BlockLayoutProbe.h finds the real ones at runtime when they moved.
+inline size_t g_blockLegacyOffset = 0x68;
+inline size_t g_legacyNameOffset = 0xE8;
+inline int g_blockLayoutProbeTries = 0;
+
 class BlockLegacy {
 public:
     std::string getName() const {
         std::string out;
-        if (sdk_safe_string((void*)((uintptr_t)this + 0xE8), out) && !out.empty()) return out;
+        if (sdk_safe_string((void*)((uintptr_t)this + g_legacyNameOffset), out) && !out.empty()) return out;
         return {};
     }
 
@@ -71,14 +77,14 @@ inline bool sehCopyBlockName(BlockLegacy* legacy, char* buf, size_t cap) {
     if (!legacy || !buf || cap == 0) return false;
     size_t len = 0;
     // Same field as getName(): the mName HashedString's std::string at +0xE8.
-    if (!sdk_copy_cstr((void*)((uintptr_t)legacy + 0xE8), buf, cap, &len)) return false;
+    if (!sdk_copy_cstr((void*)((uintptr_t)legacy + g_legacyNameOffset), buf, cap, &len)) return false;
     return len > 0;
 }
 
 class Block {
 public:
     BlockLegacy* getLegacy() const {
-        return readLegacyAt(0x68);
+        return readLegacyAt(g_blockLegacyOffset);
     }
 
     uint32_t getRuntimeId() const {
@@ -93,7 +99,7 @@ private:
     BlockLegacy* readLegacyAt(uintptr_t off) const {
         BlockLegacy* legacy = readLegacyPtrAt(off);
         // 0x120 covers BlockLegacy's mName HashedString (+0xE0) and its std::string (+0xE8..+0x108) on 26.60 (sizeof(BlockLegacy)=0x378)
-        if (!legacy || !sdk_safe_ptr(legacy, 0x120)) return nullptr;
+        if (!legacy || !sdk_safe_ptr(legacy, g_legacyNameOffset + 0x28)) return nullptr;
         return legacy->getName().empty() ? nullptr : legacy;
     }
 
@@ -124,6 +130,20 @@ public:
     }
 
     Block* getBlock(int x, int y, int z) { return getBlock(BlockPos(x, y, z)); }
+
+    // The raw vtable call, without the BlockLegacy sanity check that getBlock() applies. Needed
+    // by the layout probe: when the BlockLegacy offsets are stale, getBlock() rejects every block.
+    Block* getBlockRaw(const BlockPos& pos) const {
+        if (!isValid()) return nullptr;
+        void* fn = (*(void***)this)[2];
+        if (!fn || !sdk_safe_ptr(fn, 16)) return nullptr;
+        __try {
+            using Fn = Block*(__fastcall*)(const BlockSource*, const BlockPos&);
+            return ((Fn)fn)(this, pos);
+        } __except (EXCEPTION_EXECUTE_HANDLER) {
+            return nullptr;
+        }
+    }
 
     bool isAir(const BlockPos& pos) {
         Block* b = getBlock(pos);
